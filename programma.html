@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Programma — Segnale</title>
   <link rel="stylesheet" href="style.css">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.7.1/papaparse.min.js"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Boldonse&family=Crimson+Text:ital,wght@0,400;0,600;0,700;1,400;1,600;1,700&family=IBM+Plex+Mono:ital,wght@0,100;0,200;0,300;0,400;0,500;0,600;0,700;1,100;1,200;1,300;1,400;1,500;1,600;1,700&family=Jost:ital,wght@0,100..900;1,100..900&display=swap" rel="stylesheet">
@@ -106,12 +107,21 @@
       return maiuscola(testo);
     }
 
-    async function caricaJson(url) {
-      const risposta = await fetch(url);
-      if (!risposta.ok) {
-        throw new Error(`Impossibile leggere ${url} (${risposta.status})`);
-      }
-      return risposta.json();
+    const BASE_SHEET = "https://docs.google.com/spreadsheets/d/e/2PACX-1vSXcUhpRbqqEnFiD2hWVYVwTL5n9ZJiwaGZspPgLjYYhyITL85e2FJGVfclgbS2AIvp-Xs1EbRA-WgY/pub";
+    const URL_EVENTI = `${BASE_SHEET}?gid=156047070&single=true&output=csv`;
+    const URL_SEDI = `${BASE_SHEET}?gid=208553398&single=true&output=csv`;
+
+    // Legge un CSV (prima riga = nomi dei campi) e restituisce un array di oggetti.
+    function caricaCsv(url) {
+      return new Promise((resolve, reject) => {
+        Papa.parse(url, {
+          download: true,
+          header: true,
+          skipEmptyLines: true,
+          complete: risultato => resolve(risultato.data),
+          error: errore => reject(new Error(`Impossibile leggere ${url} (${errore.message || errore})`))
+        });
+      });
     }
 
     function creaScheda(evento, nomeSede) {
@@ -152,8 +162,8 @@
       mostraStato("Caricamento in corso…");
       try {
         const [eventi, sedi] = await Promise.all([
-          caricaJson("dati/eventi.json"),
-          caricaJson("dati/sedi.json")
+          caricaCsv(URL_EVENTI),
+          caricaCsv(URL_SEDI)
         ]);
 
         if (!Array.isArray(eventi) || eventi.length === 0) {
@@ -161,11 +171,11 @@
           return;
         }
 
-        const nomiSedi = new Map(sedi.map(s => [s.id, s.nome]));
+        const nomiSedi = new Map(sedi.map(s => [String(s.id).trim(), s.nome]));
 
         griglia.replaceChildren(
           ...eventi.map(e =>
-            creaScheda(e, nomiSedi.get(e.sede_id) ?? "Sede da definire")
+            creaScheda(e, nomiSedi.get(String(e.sede_id).trim()) ?? "Sede da definire")
           )
         );
         nascondiStato();
